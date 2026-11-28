@@ -18,7 +18,7 @@ function resize(){
 }
 addEventListener('resize',resize);resize();
 /* ---------- settings (saved on this device) ---------- */
-const SET={bright:100,vol:80,shake:true,rumble:true,fighter:0};
+const SET={bright:100,vol:80,shake:true,rumble:true,fighter:0,pixel:true};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('pf-settings')||'{}'))}catch(e){}
 function saveSet(){try{localStorage.setItem('pf-settings',JSON.stringify(SET))}catch(e){}}
 function applySet(){cv.style.filter=SET.bright===100?'':'brightness('+SET.bright/100+')'}
@@ -1068,6 +1068,7 @@ function showSettings(){
     <label class="set">Sound <span><input type="range" min="0" max="100" step="5" value="${SET.vol}" data-set="vol"> <output id="o-vol">${SET.vol}%</output></span></label>
     <div class="set">Screen shake on hits ${tog('shake')}</div>
     <div class="set">Controller vibration ${tog('rumble')}</div>
+    <div class="set">Pixel-art fighters ${tog('pixel')}</div>
     <div class="set">Controller buttons <button class="tog" data-padmap="1">Change</button></div>
     <p class="how">Settings are saved on this device.</p>
     <button class="pick grey" data-menu="1">Back</button>`;
@@ -1157,8 +1158,11 @@ function drawPortraits(){ // card portraits use the same renderer as the match
   document.querySelectorAll('canvas.fig[data-i]').forEach(c=>{
     const F=FIGHTERS[+c.dataset.i],d=2,w=+c.dataset.w||84,h=+c.dataset.h||100,fc=c.dataset.f==='-1'?-1:1,k=d*0.44*h/100;if(!F)return;
     c.width=w*d;c.height=h*d;
-    const keep=ctx;ctx=c.getContext('2d');
-    try{ctx.setTransform(k,0,0,k,(fc>0?0.476:0.524)*w*d,0.95*h*d-GROUND*k);drawFighter({x:0,facing:fc,team:fc>0?'blue':'red',state:'idle',t:0,flash:0,walk:0,g:F,main:F.main,dark:F.dark})}
+    const q=ARC()?PXS*k:1,tc=q>1?document.createElement('canvas'):c; // pixel art: same sprite pixel size as in the match
+    if(q>1){tc.width=Math.ceil(c.width/q);tc.height=Math.ceil(c.height/q)}
+    const keep=ctx;ctx=tc.getContext('2d',q>1?{willReadFrequently:true}:undefined);
+    try{ctx.setTransform(k/q,0,0,k/q,(fc>0?0.476:0.524)*w*d/q,(0.95*h*d-GROUND*k)/q);drawFighter({x:0,facing:fc,team:fc>0?'blue':'red',state:'idle',t:0,flash:0,walk:0,g:F,main:F.main,dark:F.dark});
+      if(q>1){crisp(ctx,tc.width,tc.height);const cx=c.getContext('2d');cx.imageSmoothingEnabled=false;cx.drawImage(tc,0,0,c.width,c.height)}}
     finally{ctx=keep}
   });
 }
@@ -1639,12 +1643,19 @@ function capsule(a,b,ra,rb){ // tapered limb segment with rounded ends
   ctx.arc(a[0],a[1],ra,ang-Math.PI/2,ang+Math.PI/2,true);
   ctx.closePath();
 }
+// arcade look (Settings > Pixel-art fighters): flat colour bands with hard edges, like hand-shaded sprites;
+// otherwise the old smooth blend
+const ARC=()=>SET.pixel!==false;
+function shadeStops(g,hi,mid,lo,at){
+  if(ARC()){g.addColorStop(0,hi);g.addColorStop(0.26,hi);g.addColorStop(0.26,mid);g.addColorStop(0.66,mid);g.addColorStop(0.66,lo);g.addColorStop(1,lo)}
+  else{g.addColorStop(0,hi);g.addColorStop(at,mid);g.addColorStop(1,lo)}
+  return g;
+}
 function roundGrad(a,b,w,base){ // cylinder shading across a segment
   if(FL)return '#ffffff';
   const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
   const g=ctx.createLinearGradient(mx+LIT[0]*w,my+LIT[1]*w,mx-LIT[0]*w,my-LIT[1]*w);
-  g.addColorStop(0,shadeC(base,0.3));g.addColorStop(0.45,base);g.addColorStop(1,shadeC(base,-0.42));
-  return g;
+  return shadeStops(g,shadeC(base,0.3),base,shadeC(base,-0.42),0.45);
 }
 function limb2(a,b,c,r1,r2,r3,base){
   r1*=BLD;r2*=BLD;r3*=BLD;
@@ -1668,7 +1679,7 @@ function bootArt(pt,ang,len,col){ // padded foot protector
   ctx.save();ctx.translate(pt[0],pt[1]);ctx.rotate(ang);
   ctx.fillStyle=OL;ctx.beginPath();ctx.roundRect(-7,-7,len+13.5,13.6,6.5);ctx.fill();
   if(FL)ctx.fillStyle='#ffffff';
-  else{const g=ctx.createLinearGradient(0,-5.5,0,5.5);g.addColorStop(0,shadeC(col,0.3));g.addColorStop(0.5,col);g.addColorStop(1,shadeC(col,-0.4));ctx.fillStyle=g}
+  else{const g=ctx.createLinearGradient(0,-5.5,0,5.5);ctx.fillStyle=shadeStops(g,shadeC(col,0.3),col,shadeC(col,-0.4),0.5)}
   ctx.beginPath();ctx.roundRect(-5.4,-5.4,len+10.3,10.4,5);ctx.fill();
   if(!FL){ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(-0.6,-5.4,2.6,10.4)}
   ctx.restore();
@@ -1686,7 +1697,7 @@ function torsoArt(p,px,py,shirt,tb,top,skin){
   ctx.quadraticCurveTo(bot[0],bot[1],hpL[0],hpL[1]);ctx.closePath();
   ctx.lineWidth=3.4;ctx.strokeStyle=OL;ctx.stroke();
   if(FL)ctx.fillStyle='#ffffff';
-  else{const g=ctx.createLinearGradient(shL[0],shL[1],shR[0],shR[1]);g.addColorStop(0,shadeC(shirt,0.25));g.addColorStop(0.55,shirt);g.addColorStop(1,shadeC(shirt,-0.4));ctx.fillStyle=g}
+  else{const g=ctx.createLinearGradient(shL[0],shL[1],shR[0],shR[1]);ctx.fillStyle=shadeStops(g,shadeC(shirt,0.25),shirt,shadeC(shirt,-0.4),0.55)}
   ctx.fill();
   if(FL)return;
   // chest and side folds
@@ -1717,7 +1728,7 @@ function headArt(sh,hd,look,gear){
   ctx.fillStyle=OL;ctx.beginPath();ctx.ellipse(x,y,11.6,13.1,0,0,7);ctx.fill();
   ctx.beginPath();ctx.ellipse(x+4,y+6.4,7.6,6.8,0.25,0,7);ctx.fill();
   if(FL)ctx.fillStyle='#ffffff';
-  else{const g=ctx.createRadialGradient(x+3,y-3,2,x,y,14);g.addColorStop(0,shadeC(skin,0.18));g.addColorStop(0.6,skin);g.addColorStop(1,shadeC(skin,-0.35));ctx.fillStyle=g}
+  else{const g=ctx.createRadialGradient(x+3,y-3,2,x,y,14);ctx.fillStyle=shadeStops(g,shadeC(skin,0.18),skin,shadeC(skin,-0.35),0.6)}
   ctx.beginPath();ctx.ellipse(x,y,10,11.5,0,0,7);ctx.fill();
   ctx.beginPath();ctx.ellipse(x+4,y+6.4,6,5.2,0.25,0,7);ctx.fill();
   if(!FL){
@@ -1747,7 +1758,7 @@ function headArt(sh,hd,look,gear){
   ctx.beginPath();ctx.arc(x,y,13.8,150*D,322*D);ctx.arc(x,y,9.2,322*D,150*D,true);ctx.closePath();
   ctx.lineWidth=3;ctx.strokeStyle=OL;ctx.stroke();
   if(FL)ctx.fillStyle='#ffffff';
-  else{const g=ctx.createLinearGradient(x,y-14,x,y+6);g.addColorStop(0,shadeC(gear,0.32));g.addColorStop(0.5,gear);g.addColorStop(1,shadeC(gear,-0.38));ctx.fillStyle=g}
+  else{const g=ctx.createLinearGradient(x,y-14,x,y+6);ctx.fillStyle=shadeStops(g,shadeC(gear,0.32),gear,shadeC(gear,-0.38),0.5)}
   ctx.fill();
   ctx.fillStyle=OL;ctx.beginPath();ctx.arc(x-1.8,y+2.2,7,0,7);ctx.fill();
   ctx.fillStyle=FL?'#ffffff':gear;ctx.beginPath();ctx.arc(x-1.8,y+2.2,5.4,0,7);ctx.fill();
@@ -1773,7 +1784,7 @@ function armArt(s,e,f,skin,shirt,glove,top){
   ctx.fillStyle=FL?'#ffffff':'#e8ebf2';ctx.beginPath();ctx.roundRect(-7.1,-4.5,5,9,2);ctx.fill();
   ctx.fillStyle=OL;ctx.beginPath();ctx.ellipse(1.8,0,8.4,7.4,0,0,7);ctx.fill();
   if(FL)ctx.fillStyle='#ffffff';
-  else{const g=ctx.createRadialGradient(3,-3,1,1.8,0,8.4);g.addColorStop(0,shadeC(glove,0.4));g.addColorStop(0.55,glove);g.addColorStop(1,shadeC(glove,-0.4));ctx.fillStyle=g}
+  else{const g=ctx.createRadialGradient(3,-3,1,1.8,0,8.4);ctx.fillStyle=shadeStops(g,shadeC(glove,0.4),glove,shadeC(glove,-0.4),0.55)}
   ctx.beginPath();ctx.ellipse(1.8,0,6.9,6,0,0,7);ctx.fill();
   if(!FL){
     ctx.strokeStyle=shadeC(glove,-0.5);ctx.lineWidth=1.2;
@@ -1868,6 +1879,22 @@ function drawFlyingHeadgear(){
   ctx.fillStyle=shadeC(col,0.3);ctx.beginPath();ctx.arc(-3,-5,5,Math.PI,0);ctx.fill();
   ctx.restore();
 }
+// pixel-art fighters: drawn at low resolution into a small canvas, edges snapped hard, then blown up
+// without smoothing, so they read as chunky sprites (one sprite pixel = 1.5 game units)
+const PXS=1.5;let pxc=null,pxx=null;
+function crisp(c,w,h){ // no soft half-transparent edges: each pixel is either there or not (shadows stay see-through)
+  const d=c.getImageData(0,0,w,h),a=d.data;
+  for(let i=3;i<a.length;i+=4){if(a[i]<50)a[i]=0;else if(a[i]>150)a[i]=255}
+  c.putImageData(d,0,0);
+}
+function drawFighters(order){
+  if(!ARC()){order.forEach(drawFighter);return}
+  if(!pxc){pxc=document.createElement('canvas');pxc.width=W/PXS;pxc.height=H/PXS;pxx=pxc.getContext('2d',{willReadFrequently:true})}
+  const keep=ctx;ctx=pxx;
+  try{ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,pxc.width,pxc.height);ctx.setTransform(1/PXS,0,0,1/PXS,0,0);order.forEach(drawFighter);crisp(pxx,pxc.width,pxc.height)}
+  finally{ctx=keep}
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(pxc,0,0,W,H);ctx.imageSmoothingEnabled=true;
+}
 function drawHUD(){
   ctx.textBaseline='middle';
   // slanted arcade plates (hard drop shadow, no rounded corners)
@@ -1918,7 +1945,7 @@ function render(){
   if(P1){
     // the attacker is drawn on top so the punch/kick reads clearly
     const order=CPU.state==='attack'?[P1,CPU]:[CPU,P1];
-    order.forEach(drawFighter);
+    drawFighters(order);
     drawFlyingHeadgear();
     for(const p of parts){ctx.globalAlpha=Math.min(1,p.life/20);ctx.fillStyle=p.col;ctx.fillRect(p.x-2,p.y-2,4,4)}
     ctx.globalAlpha=1;
