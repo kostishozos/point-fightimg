@@ -284,13 +284,17 @@ const MOVES={
   // Timed while the opponent is kicking (standing on one leg), it takes the standing leg and beats the kick;
   // it also takes him down mid reverse punch or blitz. At the edge of its range (reach to frontReach) it only
   // hooks his front leg: he still goes down and it scores, but it can't be a K.O.
-  sweep:{name:'SPINNING SWEEP',startup:10,active:7,recovery:16,reach:128,frontReach:152,pts:5,lunge:1.5,hy:8,fin:1}
+  sweep:{name:'SPINNING SWEEP',startup:10,active:7,recovery:16,reach:128,frontReach:152,pts:5,lunge:1.5,hy:8,fin:1},
+  // FINISHER (Elena): spinning hook kick. She spins round and the back heel whips across at head height.
+  // It reaches any head, whatever her flexibility. Landing together with any kick except the defensive side kick,
+  // it wins (counter); the defensive side kick leans away from it and beats it.
+  hook:{name:'SPINNING HOOK KICK',startup:14,active:6,recovery:20,reach:148,pts:5,lunge:2.2,hy:120,fin:1}
 };
 // the reverse punch is always the quicker of the two, the blitz always reaches further (both parts of it)
 if(MOVES.blitz.reach<=MOVES.punch.reach)MOVES.blitz.reach=MOVES.punch.reach+12;
 if(MOVES.blitz.bfReach<=MOVES.punch.reach)MOVES.blitz.bfReach=MOVES.punch.reach+4;
 // which move each finisher is, and how its K.O. ends
-const FIN_MOVE={jsbk:'fin',sweep:'sweep'};
+const FIN_MOVE={jsbk:'fin',sweep:'sweep',hook:'hook'};
 const finMove=f=>{const g=fighterRec(f);return g&&FIN_MOVE[g.finisher]||'fin'};
 // finisher key poses. air and kick are drawn turned around (his back to the opponent), so in these two
 // the kicking leg (bk/bf) reaches to the LEFT (negative x), toward the opponent
@@ -323,6 +327,22 @@ const SWEEP_POSE={
   hit:{hip:[8,-42],hw:4,sh:[34,-72],sw:10,hd:[46,-82],
     fk:[20,-26],ff:[10,0],ffa:0,ffl:12,bk:[-40,-22],bf:[-94,-6],bfa:3.1,bfl:9,
     le:[44,-50],lf:[52,-28],re:[28,-58],rf:[38,-36]}
+};
+// spinning hook kick. wind faces the opponent; spin and hit are drawn turned round (back to him),
+// so there the kicking BACK leg (bk/bf) reaches to the LEFT (negative x), toward the opponent
+const HOOK_POSE={
+  // turns the lead foot out, rear shoulder winds away, looks back over it
+  wind:{hip:[-2,-54],hw:5,sh:[-14,-96],sw:11,hd:[-8,-114],
+    fk:[30,-26],ff:[42,0],ffa:0,ffl:12,bk:[-30,-26],bf:[-42,0],bfa:0,bfl:7,
+    le:[6,-92],lf:[18,-106],re:[-24,-88],rf:[-12,-106]},
+  // turned round on the support leg, kicking leg rising straight out behind
+  spin:{hip:[4,-62],hw:5,sh:[22,-98],sw:11,hd:[30,-112],
+    fk:[16,-30],ff:[10,0],ffa:0,ffl:12,bk:[-34,-74],bf:[-70,-92],bfa:1.2,bfl:9,
+    le:[30,-98],lf:[40,-112],re:[12,-92],rf:[22,-108]},
+  // the hook: body leans away, the heel whips across at head height
+  hit:{hip:[6,-66],hw:4,sh:[32,-94],sw:10,hd:[42,-104],
+    fk:[16,-32],ff:[10,0],ffa:0,ffl:12,bk:[-40,-102],bf:[-86,-124],bfa:2.0,bfl:10,
+    le:[36,-100],lf:[46,-114],re:[18,-92],rf:[28,-108]}
 };
 const POSE={
   // wide, low side-on stance
@@ -667,8 +687,9 @@ function masterThink(){
     if(threat){
       if(kind==='punch'){startAttack(c,fin==='sweep'&&adx<190?'sweep':room&&Math.random()<0.6?'def':'dbf');return 0}
       if(kind==='blitz'){startAttack(c,fin==='sweep'&&adx<230?'sweep':'lbf');return 0}
-      if(kind==='kick'||kind==='pkick'||kind==='fakeK'){startAttack(c,fin==='sweep'&&adx<170?'sweep':'step');return 0}
-      if(kind==='head'||kind==='phead'){startAttack(c,fin==='sweep'&&adx<170?'sweep':p.t<=4?'kick':'back');return 0}
+      if(kind==='kick'||kind==='pkick'||kind==='fakeK'){startAttack(c,fin==='sweep'&&adx<170?'sweep':fin==='hook'&&adx<190?'hook':'step');return 0}
+      if(kind==='head'||kind==='phead'){startAttack(c,fin==='sweep'&&adx<170?'sweep':fin==='hook'&&adx<190?'hook':p.t<=4?'kick':'back');return 0}
+      if(kind==='hook'){startAttack(c,room?'def':'back');return 0}
       if(kind==='fin'){startAttack(c,'lbf');return 0}
       if(kind==='sweep'){startAttack(c,'back');return 0}
       if(kind==='step'||kind==='lbf'||kind==='hbf'||kind==='dbf'){ai.mx=-toward;return ai.mx}
@@ -681,6 +702,7 @@ function masterThink(){
   // finisher at the right moment
   if(fin==='sweep'&&adx<160&&(oneLeg(p)||(coming(p,c)&&adx<135))){startAttack(c,'sweep');return 0}
   if(fin==='fin'&&adx>=95&&adx<145&&coming(p,c)){startAttack(c,'fin');return 0}
+  if(fin==='hook'&&adx<175&&(oneLeg(p)||coming(p,c))){startAttack(c,'hook');return 0}
   // distance: hover just outside his range (further when tired), drifting in and out to bait him
   const want=p.stunT>0?125:(tired?175:150)+Math.sin(frame*0.05)*18; // stunned: step right in
   ai.mx=adx>want+12?toward:adx<want-12?-toward:0;
@@ -715,6 +737,8 @@ const koType=()=>{if(ko==null)return null;const w=ko===0?P1:CPU,g=w&&fighterRec(
 const KO_HIT={jsbk:62,sweep:58}; // the frame the follow-up lands
 // the sweep wins an exchange against a kick (standing leg), a reverse punch or a blitz (stepping in)
 const sweepBeats=d=>oneLeg(d)||(d.state==='attack'&&(d.mk==='punch'||d.mk==='blitz'));
+// the spinning hook kick wins an exchange against every kick except the defensive side kick
+const hookBeats=d=>d.state==='attack'&&['kick','head','pkick','phead','fakeK','fin','sweep'].includes(d.mk);
 const oneLeg=d=>d.state==='press'||(d.state==='attack'&&['kick','head','pkick','phead','def','fakeK'].includes(d.mk)&&d.t>=2&&d.t<d.move.startup+d.move.active+4);
 const coming=(d,a)=>(d.state==='attack'&&FWD[d.mk])||(d.state==='press')||((d.vx||0)*Math.sign(a.x-d.x)>0.8);
 const parts=[],pops=[];
@@ -944,13 +968,15 @@ function award(a,d){
   // K.O.: jump spinning back kick: opponent close and coming forward, landed in its first 2 frames.
   // spinning sweep: his standing leg while he kicks = K.O.; both legs = most likely K.O. (8 in 10);
   // only the front leg = the finisher still counts (5 points, he goes down) but never a K.O.
+  // spinning hook kick: K.O. when it catches him mid-kick, or in its first moment as he comes forward (from any range)
   const perfect=m.fin&&(a.mk==='sweep'
     ?!a.frontOnly&&(oneLeg(d)||Math.random()<0.8)
+    :a.mk==='hook'?hookBeats(d)||(coming(d,a)&&a.t-m.startup<=1)
     :Math.abs(d.x-a.x)<=118&&coming(d,a)&&a.t-m.startup<=1);
   hitstop=7;
   const ix=d.x-a.facing*8,iy=GROUND-m.hy*S;
   const legSwept=a.mk==='sweep'&&oneLeg(d),midSwept=a.mk==='sweep'&&!legSwept&&sweepBeats(d);
-  const counter=legSwept||midSwept||(a.mk==='def'&&d.state==='attack'&&d.mk==='punch')||(a.mk==='dbf'&&d.state==='attack'&&d.mk==='punch')||(a.mk==='lbf'&&d.state==='attack'&&d.mk==='blitz')||(a.mk==='step'&&d.state==='attack'&&(d.mk==='kick'||d.mk==='pkick'||d.mk==='fakeK'))||(a.counterK&&(d.mk==='head'||d.mk==='phead'));
+  const counter=legSwept||midSwept||(a.mk==='hook'&&hookBeats(d))||(a.mk==='def'&&d.state==='attack'&&d.mk==='hook')||(a.mk==='def'&&d.state==='attack'&&d.mk==='punch')||(a.mk==='dbf'&&d.state==='attack'&&d.mk==='punch')||(a.mk==='lbf'&&d.state==='attack'&&d.mk==='blitz')||(a.mk==='step'&&d.state==='attack'&&(d.mk==='kick'||d.mk==='pkick'||d.mk==='fakeK'))||(a.counterK&&(d.mk==='head'||d.mk==='phead'));
   // stun: caught by a head kick from too close, or blitzed while standing still. Any new point clears the old stun
   const wasStill=d.state==='idle'&&Math.abs(d.vx||0)<0.6;
   const stun=!perfect&&!m.fin&&(((a.mk==='head'||a.mk==='phead')&&Math.abs(d.x-a.x)<STUN_CLOSE)||(a.mk==='blitz'&&wasStill));
@@ -1115,7 +1141,7 @@ function headLowNow(d){
 // punches/kicks speed: each point above 70 shaves 0.5% off startup; each point below adds 0.5%.
 // movement speed: each point above 70 adds 0.4% to walking speed (70 = baseline).
 const PUNCH_MOVES={punch:1,blitz:1,lbf:1,hbf:1,step:1,dbf:1,fakeP:1};
-const KICK_MOVES={kick:1,head:1,pkick:1,phead:1,def:1,fakeK:1,fin:1,sweep:1};
+const KICK_MOVES={kick:1,head:1,pkick:1,phead:1,def:1,fakeK:1,fin:1,sweep:1,hook:1};
 function moveSpdMult(f){const g=fighterOf(f),st=f.stunT>0?0.45:1;return (g?(1+(g.moveSpd-70)*0.004)*(staLvl(f)===2?0.85:1):1)*st}
 function scaledMove(f,k){
   const base=MOVES[k];
@@ -1148,7 +1174,7 @@ function startFor(f,k,boost){
    10% of everything you lose is gone for the match: it lowers your ceiling (staMax), so you can
    only refill the other 90%. It refills slowly while you're not attacking, 2.5x faster during the break.
    Cardio (1-99) sets how fast it refills and how cheap moves are. Below 40 you're tired, below 15 exhausted. */
-const STA_COST={punch:6,fakeP:3,fakeK:3,blitz:12,kick:9,head:14,pkick:8,phead:10,def:10,step:8,lbf:6,hbf:6,dbf:7,back:10,fin:16,sweep:12};
+const STA_COST={punch:6,fakeP:3,fakeK:3,blitz:12,kick:9,head:14,pkick:8,phead:10,def:10,step:8,lbf:6,hbf:6,dbf:7,back:10,fin:16,sweep:12,hook:14};
 const staOn=()=>true; // vs CPU and online alike
 function staLvl(f){return staOn()&&f&&f.sta!=null?(f.sta<15?2:f.sta<40?1:0):0}
 function cardioOf(f){const g=fighterRec(f);return g&&g.cardio||80}
@@ -1275,8 +1301,9 @@ function showRules(){
     <ul class="rules">
       <li>Some fighters have a finisher. Score <b>3 points in a row</b> without the opponent scoring to unlock it (the pips under your stamina bar).</li>
       <li>It's worth <b>5 points</b>, and you get one use. If the opponent scores, or you step out, it's gone.</li>
-      <li><b>K.O.</b> wins the match on the spot. Konstantinos: land it in its first moment on an opponent who's close and coming forward. Miltiadis: see below.</li>
+      <li><b>K.O.</b> wins the match on the spot. Konstantinos: land it in its first moment on an opponent who's close and coming forward. Elena and Miltiadis: see below.</li>
       <li>Konstantinos: <b>jump spinning back kick</b> to the head. The body backfist still ducks under it. On a K.O. he finishes with a kick to the head of the kneeling opponent.</li>
+      <li>Elena: <b>spinning hook kick</b> to the head. It reaches any head, however tall the opponent. Landing together with any kick except the defensive side kick, it wins; the defensive side kick leans away and beats it. K.O.: caught mid-kick, or in its first moment as he comes forward. On a K.O. she finishes with a kick to the head of the kneeling opponent.</li>
       <li>Miltiadis: <b>spinning sweep</b> with the back leg. The opponent goes down. Ducking doesn't help; jumping (step in, jump back) does. It beats a kick (takes the standing leg), a reverse punch and a blitz. K.O.: his standing leg while he kicks always is; both legs usually is. At the very edge of its range it only catches the front leg: still 5 points and he goes down, but never a K.O. On a K.O. he jumps on the fallen opponent and punches.</li>
     </ul>
     <h2 class="sec">Fighter stats (1-99)</h2>
@@ -1369,7 +1396,13 @@ function update(){
     separate();face();
     const a=inHit(P1,CPU),b=inHit(CPU,P1);
     // the defensive side kick is the counter to the reverse punch: it wins if both land
-    if(a&&b&&P1.mk==='sweep'&&sweepBeats(CPU))award(P1,CPU); // swept him mid-attack: his strike doesn't count
+    // spinning hook kick: once she's turning, a kick (not the defensive side kick) that comes in range gets hooked
+    const hk=(h,o,oHits)=>oHits&&h.state==='attack'&&h.mk==='hook'&&!h.hasHit&&h.t>=4&&h.t<h.move.startup+h.move.active&&hookBeats(o)&&Math.abs(o.x-h.x)<=h.move.reach+20;
+    if(hk(P1,CPU,b))award(P1,CPU); // hooked him mid-kick
+    else if(hk(CPU,P1,a))award(CPU,P1);
+    else if(a&&b&&P1.mk==='def'&&CPU.mk==='hook')award(P1,CPU); // the defensive side kick beats the hook
+    else if(a&&b&&CPU.mk==='def'&&P1.mk==='hook')award(CPU,P1);
+    else if(a&&b&&P1.mk==='sweep'&&sweepBeats(CPU))award(P1,CPU); // swept him mid-attack: his strike doesn't count
     else if(a&&b&&CPU.mk==='sweep'&&sweepBeats(P1))award(CPU,P1);
     else if(a&&b&&P1.mk==='def'&&CPU.mk==='punch')award(P1,CPU);
     else if(a&&b&&CPU.mk==='def'&&P1.mk==='punch')award(CPU,P1);
@@ -1575,6 +1608,14 @@ function getPose(f){
       if(t<s)return mix(P.spin,P.hit,ease((t-s+3)/3));
       if(t<s+a)return P.hit;
       return mix(P.hit,ST,ease((t-s-a)/Math.min(r,12)));
+    }
+    if(f.mk==='hook'){
+      const P=hookPoses(f);
+      if(t<4)return mix(ST,P.wind,ease(t/4));
+      if(t<s-3)return mix(P.wind,P.spin,ease((t-4)/Math.max(1,s-7)));
+      if(t<s)return mix(P.spin,P.hit,ease((t-s+3)/3));
+      if(t<s+a)return P.hit;
+      return mix(P.hit,ST,ease((t-s-a)/Math.min(r,14)));
     }
     if(f.mk==='fin'){
       const P=finPoses(f);
@@ -1819,13 +1860,17 @@ function finPoses(f){ // the fighter's own finisher poses (from the pose editor)
   const g=fighterRec(f),o=g&&g.finPose;if(!o)return FIN_POSE;
   return{wind:Object.assign({},FIN_POSE.wind,o.wind),air:Object.assign({},FIN_POSE.air,o.air),kick:Object.assign({},FIN_POSE.kick,o.kick)};
 }
+function hookPoses(f){ // the fighter's own hook kick poses (from the pose editor) over the defaults
+  const g=fighterRec(f),o=g&&g.finisher==='hook'&&g.finPose;if(!o)return HOOK_POSE;
+  return{wind:Object.assign({},HOOK_POSE.wind,o.wind),spin:Object.assign({},HOOK_POSE.spin,o.spin),hit:Object.assign({},HOOK_POSE.hit,o.hit)};
+}
 function sweepPoses(f){ // the fighter's own sweep poses (from the pose editor) over the defaults
   const g=fighterRec(f),o=g&&g.finisher==='sweep'&&g.finPose;if(!o)return SWEEP_POSE;
   return{wind:Object.assign({},SWEEP_POSE.wind,o.wind),spin:Object.assign({},SWEEP_POSE.spin,o.spin),hit:Object.assign({},SWEEP_POSE.hit,o.hit)};
 }
 // the jump spinning back kick and the spinning sweep turn him all the way round: 0 = facing the opponent, PI = back to him
 function spinOf(f){
-  if(f.state!=='attack'||(f.mk!=='fin'&&f.mk!=='sweep')||!f.move)return 0;
+  if(f.state!=='attack'||(f.mk!=='fin'&&f.mk!=='sweep'&&f.mk!=='hook')||!f.move)return 0;
   const t=f.t,s=f.move.startup,a=f.move.active,t0=f.mk==='sweep'?3:4;
   if(t<t0)return 0;
   if(t<s)return Math.PI*(t-t0)/(s-t0);
