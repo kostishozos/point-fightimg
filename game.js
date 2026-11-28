@@ -1114,7 +1114,7 @@ function showPadMap(){
 }
 // ratings run 1-99, like a sports-game card (99 is the top of the scale)
 const STAT_ROWS=[['flex','Kicks flex'],['kickSpd','Kicks speed'],['punchSpd','Punches speed'],['moveSpd','Movement speed'],['cardio','Cardio']];
-// look: skin, hair, facial (none/stubble/beard), top (tshirt/tank/rashguard), topColor, pants, stripe, build (slim/athletic/heavy)
+// look: skin, hair, hairStyle (short/ponytail), facial (none/stubble/beard), top (tshirt/tank/rashguard), topColor, pants, stripe, build (slim/athletic/heavy)
 // stance: the fighter's own fighting stance (overrides POSE.stance); both come from the design and stance editors
 const FIGHTERS=window.PF_FIGHTERS||[]; // the roster lives in fighters.js
 // kick flexibility: your max kick height = flex * 0.0115 * your own height (99 flex reaches 1.14 x your height).
@@ -1667,7 +1667,7 @@ function getPose(f){
    the design and stance editors use this exact code, so what you see there is what the game draws */
 const OL='#0d0b12',LIT=[-0.35,-0.94]; // outline colour; light from above, slightly behind
 let FL=false,BLD=1; // white flash when hit; limb thickness for the build
-const LOOK_DEF={skin:'#d89c74',hair:'#2a1c14',facial:'none',top:'tshirt',topColor:'',pants:'#1b1d26',stripe:'',build:'athletic'};
+const LOOK_DEF={skin:'#d89c74',hair:'#2a1c14',hairStyle:'short',facial:'none',top:'tshirt',topColor:'',pants:'#1b1d26',stripe:'',build:'athletic'};
 const BUILDS={slim:[0.9,0.9],athletic:[1,1],heavy:[1.08,1.15]}; // [limbs, torso]
 const _sh={};
 function shadeC(hex,amt){ // amt > 0 lightens, < 0 darkens
@@ -1759,12 +1759,22 @@ function beltArt(p,px,py,stripe,pants,tb){ // pants waistband
   ctx.fillStyle=FL?'#ffffff':shadeC(pants,0.04);capsule(hpL,hpR,3.9,3.9);ctx.fill();
   if(!FL){ctx.strokeStyle=stripe;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(hpL[0],hpL[1]-0.8);ctx.lineTo(hpR[0],hpR[1]-0.8);ctx.stroke()}
 }
+function ponyArt(x,y,hair,gear){ // ponytail sticking out of the back of the headgear, tied with a band in the gear colour
+  const r=[x-8,y-9],m=[x-19,y-7],t=[x-24,y+7];
+  ctx.fillStyle=OL;capsule(r,m,5.4,4.6);ctx.fill();capsule(m,t,4.6,2.2);ctx.fill();
+  ctx.fillStyle=FL?'#ffffff':hair;capsule(r,m,3.9,3.1);ctx.fill();capsule(m,t,3.1,0.9);ctx.fill();
+  if(FL)return;
+  ctx.strokeStyle=shadeC(hair,0.35);ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(x-11,y-10);ctx.quadraticCurveTo(x-19,y-10,x-22,y+1);ctx.stroke();
+  ctx.fillStyle=OL;ctx.beginPath();ctx.ellipse(x-11,y-8.6,2.6,4.6,0.5,0,7);ctx.fill();
+  ctx.fillStyle=gear;ctx.beginPath();ctx.ellipse(x-11,y-8.6,1.4,3.4,0.5,0,7);ctx.fill();
+}
 function headArt(sh,hd,look,gear){
   const skin=look.skin,hair=look.hair,x=hd[0],y=hd[1],D=Math.PI/180;
   // neck
   const nb=[sh[0],sh[1]+2],nt=[x-1.5,y+8];
   ctx.fillStyle=OL;capsule(nb,nt,6.2*BLD,5.6*BLD);ctx.fill();
   ctx.fillStyle=roundGrad(nb,nt,4.6,shadeC(skin,-0.12));capsule(nb,nt,4.7*BLD,4.1*BLD);ctx.fill();
+  if(look.hairStyle==='ponytail')ponyArt(x,y,hair,gear);
   // skull and jaw
   ctx.fillStyle=OL;ctx.beginPath();ctx.ellipse(x,y,11.6,13.1,0,0,7);ctx.fill();
   ctx.beginPath();ctx.ellipse(x+4,y+6.4,7.6,6.8,0.25,0,7);ctx.fill();
