@@ -60,7 +60,10 @@ function sfx(k){
 }
 
 /* ---------- input: forward / back only ---------- */
-const keys={},buf={punch:0,kick:0,def:0,fake:0,blitz:0,head:0,step:0,lbf:0,hbf:0,back:0,dbf:0,fakeP:0,fakeK:0,fin:0};
+const keys={},BUF0={punch:0,kick:0,def:0,fake:0,blitz:0,head:0,step:0,lbf:0,hbf:0,back:0,dbf:0,fakeP:0,fakeK:0,fin:0};
+// buf: the button presses waiting for Blue (or for you online). buf2: player 2's, in a 2-player match on one screen
+let buf=BUF0;const buf2=Object.assign({},BUF0);
+function tickBuf(b){for(const k in b)if(b[k]>0)b[k]--}
 addEventListener('keydown',e=>{
   initAudio();
   keys[e.code]=true;
@@ -142,7 +145,9 @@ function readMove(){
    left stick or d-pad: move · right stick: forward side kick, up head kick, back defensive kick
    A/✕ reverse punch · B/○ blitz · X/□ side kick · Y/△ head kick · RB/R1 defensive kick
    hold LB/L1 while punching or side-kicking to fake · Start/Options: start or rematch */
-const pad={x:0,prev:[],armed:true,on:false,press:false};
+const newPad=()=>({x:0,prev:[],armed:true,on:false,press:false,pT:[],pUsed:[],pPend:new Set(),pf:0});
+const pad=newPad(),pad2=newPad(); // pad2: the second controller, Red in a 2-player match
+let local2p=false,padCount=0; // 2 players on one screen
 // controller buttons can be changed in Settings -> Controller buttons (saved on this device).
 // Every move can be one button or a combination pressed together (e.g. RB + B).
 const PADNAME={0:'A',1:'B',2:'X',3:'Y',4:'LB',5:'RB',6:'LT',7:'RT',8:'View',9:'Menu',10:'L3',11:'R3',12:'D-pad up',13:'D-pad down',14:'D-pad left',15:'D-pad right',16:'Xbox'};
@@ -153,16 +158,73 @@ const PADACT=[['punch','Reverse punch'],['blitz','Blitz'],['kick','Side kick'],[
 const PADMAP={};
 for(const k in PADDEF){const v=SET.pad2&&SET.pad2[k];PADMAP[k]=Array.isArray(v)?v.filter(n=>Number.isInteger(n)&&n>=0&&n<32):PADDEF[k].slice()}
 let padWait=null,padRec=[]; // move being recorded, and the buttons pressed so far
-const pT=[],pUsed=[],pPend=new Set();let pf=0;
 const sameCombo=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
 function savePad(){SET.pad2={};for(const k in PADMAP)SET.pad2[k]=PADMAP[k].slice();saveSet()}
+// a menu page counts only while the menu is on screen (after the VS screen it stays in the page, hidden, during the fight)
+const onPage=id=>!!document.getElementById(id)&&!overlay.classList.contains('hide');
+// the gamepads the browser can see right now, in order (controller 1, controller 2)
+function connectedPads(){const out=[];try{const all=navigator.getGamepads?navigator.getGamepads():[];for(const g of all)if(g&&g.connected)out.push(g)}catch(e){}return out}
+// one controller's moves: sticks, d-pad, buttons and combinations -> that player's button buffer
+function padInput(gp,st,b,me){
+  st.pf++;
+  const B=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),press=i=>B(i)&&!st.prev[i];
+  const NB=gp.buttons.length,ax=gp.axes[0]||0;
+  // d-pad left/right move the fighter, unless the player gave them to a move
+  const used=i=>Object.values(PADMAP).some(c=>c.includes(i));
+  st.x=(Math.abs(ax)>0.25?ax:0)+(B(14)&&!used(14)?-1:0)+(B(15)&&!used(15)?1:0);
+  const pc=PADMAP.press;st.press=pc.length>0&&pc.every(B);
+  let any=false;const fire=k=>{if(k!=='press'){b[k]=8;any=true}};
+  for(let i=0;i<NB;i++)if(press(i)){st.pT[i]=st.pf;st.pUsed[i]=false;st.pPend.add(i)}
+  // combinations first (bigger ones win): all their buttons down, pressed close together
+  const combos=Object.keys(PADMAP).filter(k=>PADMAP[k].length>1).sort((x,y)=>PADMAP[y].length-PADMAP[x].length);
+  for(const k of combos){
+    const c=PADMAP[k];
+    if(c.every(B)&&c.every(n=>!st.pUsed[n]&&st.pf-(st.pT[n]||-99)<=8)){fire(k);c.forEach(n=>{st.pUsed[n]=true;st.pPend.delete(n)})}
+  }
+  // single buttons: fire at once, or after a short wait if the button is also part of a combination
+  for(const i of[...st.pPend]){
+    const inCombo=combos.some(k=>PADMAP[k].includes(i));
+    if(!inCombo||st.pf-st.pT[i]>=5||!B(i)){
+      st.pPend.delete(i);
+      if(!st.pUsed[i]){st.pUsed[i]=true;for(const k in PADMAP)if(PADMAP[k].length===1&&PADMAP[k][0]===i)fire(k)}
+    }
+  }
+  if(any)initAudio();
+  // right stick works like the phone's kick stick
+  const rx=gp.axes[2]||0,ry=gp.axes[3]||0,m=Math.hypot(rx,ry);
+  if(m<0.3)st.armed=true;
+  else if(st.armed&&m>0.6){
+    st.armed=false;
+    const fwd=me?me.facing:1;
+    if(ry<-0.5&&Math.abs(ry)>Math.abs(rx))b.head=8;
+    else if(Math.sign(rx)===fwd)b.kick=8;
+    else b.def=8;
+  }
+}
+// menus: either controller can move through the fighter select and start the match
+function padMenu(gp,st){
+  const B=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),press=i=>B(i)&&!st.prev[i],ax=gp.axes[0]||0;
+  if(onPage('vsPage')&&(press(0)||press(9))){vsGo();return}
+  if(onPage('selPage')){
+    if(Math.abs(ax)<0.3)st.selArmed=true;
+    if(press(14)||(st.selArmed&&ax<-0.6)){st.selArmed=false;selMove(-1)}
+    else if(press(15)||(st.selArmed&&ax>0.6)){st.selArmed=false;selMove(1)}
+    else if(press(0)||press(9))selPick(sel.cur);
+    else if(press(1))selBack();
+    return;
+  }
+  if(press(9)&&!document.getElementById('padmapPage')){
+    if(state==='menu'&&!mroom)showSelect(diffKey);
+    else if(state==='end'&&mode==='cpu')newGame(diffKey);
+    else if(state==='end'&&mode==='host'&&findPeer('guest'))startOnlineMatch();
+  }
+}
 function pollPad(){
-  let gp=null;
-  try{const all=navigator.getGamepads?navigator.getGamepads():[];for(const g of all)if(g&&g.connected){gp=g;break}}catch(e){}
-  const was=pad.on;pad.on=!!gp;pad.id=gp?gp.id:'';
-  if(was!==pad.on)padStatus();
+  const gps=connectedPads(),gp=gps[0]||null,gp2=gps[1]||null;
+  const was=pad.on,wasN=padCount;pad.on=!!gp;pad.id=gp?gp.id:'';pad2.on=!!gp2;padCount=gps.length;
+  if(was!==pad.on||wasN!==padCount)padStatus();
+  if(!gp2){pad2.x=0;pad2.press=false}
   if(!gp){pad.x=0;pad.press=false;return}
-  pf++;
   const B=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),press=i=>B(i)&&!pad.prev[i];
   const NB=gp.buttons.length,anyDown=()=>{for(let i=0;i<NB;i++)if(B(i))return true;return false};
   const lt=document.getElementById('padLive');
@@ -176,61 +238,20 @@ function pollPad(){
     }
     pad.prev=gp.buttons.map(b=>b.pressed);return;
   }
-  const ax=gp.axes[0]||0;
-  // d-pad left/right move the fighter, unless the player gave them to a move
-  const used=i=>Object.values(PADMAP).some(c=>c.includes(i));
-  pad.x=(Math.abs(ax)>0.25?ax:0)+(B(14)&&!used(14)?-1:0)+(B(15)&&!used(15)?1:0);
-  const pc=PADMAP.press;pad.press=pc.length>0&&pc.every(B);
-  let any=false;const fire=k=>{if(k!=='press'){buf[k]=8;any=true}};
-  for(let i=0;i<NB;i++)if(press(i)){pT[i]=pf;pUsed[i]=false;pPend.add(i)}
-  // combinations first (bigger ones win): all their buttons down, pressed close together
-  const combos=Object.keys(PADMAP).filter(k=>PADMAP[k].length>1).sort((a,b)=>PADMAP[b].length-PADMAP[a].length);
-  for(const k of combos){
-    const c=PADMAP[k];
-    if(c.every(B)&&c.every(b=>!pUsed[b]&&pf-(pT[b]||-99)<=8)){fire(k);c.forEach(b=>{pUsed[b]=true;pPend.delete(b)})}
-  }
-  // single buttons: fire at once, or after a short wait if the button is also part of a combination
-  for(const i of[...pPend]){
-    const inCombo=combos.some(k=>PADMAP[k].includes(i));
-    if(!inCombo||pf-pT[i]>=5||!B(i)){
-      pPend.delete(i);
-      if(!pUsed[i]){pUsed[i]=true;for(const k in PADMAP)if(PADMAP[k].length===1&&PADMAP[k][0]===i)fire(k)}
-    }
-  }
-  if(any)initAudio();
-  // right stick works like the phone's kick stick
-  const rx=gp.axes[2]||0,ry=gp.axes[3]||0,m=Math.hypot(rx,ry);
-  if(m<0.3)pad.armed=true;
-  else if(pad.armed&&m>0.6){
-    pad.armed=false;
-    const me=mode==='guest'?CPU:P1,fwd=me?me.facing:1;
-    if(ry<-0.5&&Math.abs(ry)>Math.abs(rx))buf.head=8;
-    else if(Math.sign(rx)===fwd)buf.kick=8;
-    else buf.def=8;
-  }
-  if(document.getElementById('vsPage')&&(press(0)||press(9))){vsGo();pad.prev=gp.buttons.map(b=>b.pressed);return}
-  if(document.getElementById('selPage')){
-    if(Math.abs(ax)<0.3)pad.selArmed=true;
-    if(press(14)||(pad.selArmed&&ax<-0.6)){pad.selArmed=false;selMove(-1)}
-    else if(press(15)||(pad.selArmed&&ax>0.6)){pad.selArmed=false;selMove(1)}
-    else if(press(0)||press(9))selPick(sel.cur);
-    else if(press(1))selBack();
-    pad.prev=gp.buttons.map(b=>b.pressed);return;
-  }
-  if(press(9)&&!document.getElementById('padmapPage')){
-    if(state==='menu'&&!mroom)showSelect(diffKey);
-    else if(state==='end'&&mode==='cpu')newGame(diffKey);
-    else if(state==='end'&&mode==='host'&&findPeer('guest'))startOnlineMatch();
-  }
+  // controller 1 is Blue (Red when you joined a match online); controller 2 is Red in a 2-player match
+  padInput(gp,pad,buf,mode==='guest'?CPU:P1);
+  if(gp2&&local2p)padInput(gp2,pad2,buf2,CPU);
+  padMenu(gp,pad);if(gp2)padMenu(gp2,pad2);
   // live button test on the Controller buttons page
   if(lt){const down=[];gp.buttons.forEach((b,i)=>{if(b.pressed)down.push(padName(i))});lt.textContent=down.length?'Pressing: '+down.join(' + '):'Press any button to test it.'}
   pad.prev=gp.buttons.map(b=>b.pressed);
+  if(gp2)pad2.prev=gp2.buttons.map(b=>b.pressed);
 }
 function padStatus(){
   const el=document.getElementById('padMsg');
-  if(el){el.classList.toggle('blink',pad.on);el.textContent=pad.on?'PRESS START':(isTouch?'':'Got a game controller? Plug it in and press any button.')}
+  if(el){el.classList.toggle('blink',pad.on);el.textContent=padCount>=2?'2 CONTROLLERS · PRESS START':pad.on?'PRESS START':(isTouch?'':'Got a game controller? Plug it in and press any button.')}
   const s=document.getElementById('padStat');
-  if(s){s.textContent=pad.on?'Connected: '+pad.id:'No controller found. Plug it in, then press any button on it.';s.style.color=pad.on?'#7be3a0':'#ff9d8a'}
+  if(s){s.textContent=pad.on?'Connected: '+pad.id+(padCount>=2?' (and '+(padCount-1)+' more)':''):'No controller found. Plug it in, then press any button on it.';s.style.color=pad.on?'#7be3a0':'#ff9d8a'}
 }
 function rumble(){
   if(!SET.rumble)return;
@@ -875,6 +896,7 @@ function leaveOnline(){
   mode='cpu';setDirLabels();P1=null;CPU=null;showMenu();
 }
 function startOnlineMatch(){
+  local2p=false;
   gameId++;streak=[0,0];finReady=[false,false];ko=null;peerGoneAt=0;netFi[0]=SET.fighter;
   P1=makeFighter(START_L,'blue');CPU=makeFighter(START_R,'red');
   score=[0,0];timer=ROUND;golden=false;pendingEnd=false;parts.length=0;pops.length=0;
@@ -989,7 +1011,7 @@ function resetPositions(t){
 function newGame(k){
   mode='cpu';setDirLabels();streak=[0,0];finReady=[false,false];ko=null;
   diffKey=k;diff=DIFF[k];
-  P1=makeFighter(START_L,'blue');CPU=makeFighter(START_R,'red');CPU.spd=diff.spd;
+  P1=makeFighter(START_L,'blue');CPU=makeFighter(START_R,'red');CPU.spd=local2p?1:diff.spd;tickBuf(buf2);for(const k in buf2)buf2[k]=0;
   score=[0,0];timer=ROUND;golden=false;pendingEnd=false;parts.length=0;pops.length=0;
   overlay.classList.add('hide');
   resetPositions(80);
@@ -1111,6 +1133,15 @@ function endGame(){
       :'<p class="how">Waiting for your friend to start a rematch…</p><div class="row"><button class="pick grey" data-leave="1">Leave</button></div>'}`;
     overlay.classList.remove('hide');return;
   }
+  if(local2p){ // 2 players on one screen: name the winner
+    const bw=ko!=null?ko===0:score[0]>score[1],nm=i=>FIGHTERS[i]?FIGHTERS[i].name.split(' ')[0]:'';
+    if(!won)sfx('win');
+    overlay.innerHTML=`<p class="big" style="color:${bw?'#5cc8ff':'#ff5a4a'}">${bw?'PLAYER 1':'PLAYER 2'} WINS!</p>
+    <p class="score">${nm(SET.fighter)} ${score[0]} – ${score[1]} ${nm(oppIdx())}${ko!=null?' · K.O.':''}</p>
+    <div class="row"><button class="pick again" data-again="${diffKey}">Rematch</button>
+    <button class="pick normal" data-two="1">Change fighters</button></div>`;
+    overlay.classList.remove('hide');return;
+  }
   overlay.innerHTML=`<p class="big" style="color:${won?'#5cc8ff':'#ff5a4a'}">${won?'YOU WIN!':'YOU LOSE'}</p>
     <p class="score">Blue ${score[0]} – ${score[1]} Red · ${ko!=null?'K.O. · ':''}${diff.label}</p>
     <div class="row"><button class="pick again" data-again="${diffKey}">Rematch</button>
@@ -1122,6 +1153,7 @@ function showMenu(){
   overlay.innerHTML=`<h1>POINT<br>FIGHTER</h1>
     <p class="tag">KICKBOXING · FIRST TO 10</p>
     <button class="pick cpu wide" data-cpu="1">Fight</button>
+    <button class="pick wide" data-two="1" style="background:#c06a00">2 Players (same screen)</button>
     <button class="pick online wide" data-online="1">Play a friend</button>
     <div class="row" style="margin-top:6px"><button class="pick fightersb" data-fighters="1">Fighters</button><button class="pick rulesb" data-rules="1">Rules</button><button class="pick setb" data-settings="1">Settings</button></div>
     <p class="how${pad.on?' blink':''}" id="padMsg" style="margin:10px 0 0">${pad.on?'PRESS START':isTouch?'':'Got a game controller? Plug it in and press any button.'}</p>`;
@@ -1250,18 +1282,20 @@ function drawPortraits(){ // card portraits use the same renderer as the match
    with Enter / A. Back with Esc / B. */
 let sel={step:0,cur:0,lvl:'normal'},vsTimer=null;
 const selOff=i=>sel.step===1&&i===SET.fighter;
-function showSelect(k){
+function showSelect(k,two){
+  local2p=!!two;
   sel={step:0,cur:validFi(SET.fighter)??0,lvl:DIFF[k]?k:'normal'};renderSelect();
 }
 function renderSelect(){
   state='menu';
   const you=sel.step===0,F=FIGHTERS[sel.cur];
   const tiles=FIGHTERS.map((f,i)=>{const off=selOff(i);
-    return `<button class="seltile${i===sel.cur?' cur':''}${off?' dis':''}" data-sel="${i}"${off?' disabled':''}><canvas class="fig" data-i="${i}" data-w="110" data-h="130" data-f="${you?1:-1}" aria-hidden="true"></canvas><span class="nm">${f.name.split(' ')[0]}</span><span class="sm">${f.height}${f.finisher?' · finisher':''}</span>${off?'<span class="tagy">YOU</span>':''}</button>`}).join('');
+    return `<button class="seltile${i===sel.cur?' cur':''}${off?' dis':''}" data-sel="${i}"${off?' disabled':''}><canvas class="fig" data-i="${i}" data-w="110" data-h="130" data-f="${you?1:-1}" aria-hidden="true"></canvas><span class="nm">${f.name.split(' ')[0]}</span><span class="sm">${f.height}${f.finisher?' · finisher':''}</span>${off?`<span class="tagy">${local2p?'P1':'YOU'}</span>`:''}</button>`}).join('');
   const stats=F?STAT_ROWS.map(([k,l])=>`<div class="st"><span>${l}</span><div class="bar"><span style="width:${F[k]}%"></span></div><span class="val">${F[k]}</span></div>`).join(''):'';
   const fin=F&&F.finisher?`<p class="ht" style="color:#ffd25a;margin:6px 0 0">Finisher · ${MOVES[FIN_MOVE[F.finisher]].name.toLowerCase()}</p>`:'';
-  overlay.innerHTML=`<p class="big" id="selPage" style="color:${you?'#5cc8ff':'#ff5a4a'}">${you?'CHOOSE YOUR FIGHTER':'CHOOSE OPPONENT'}</p>
-    <p class="tag" style="margin:2px 0 4px">${DIFF[sel.lvl].label.toUpperCase()} · ${you?'PLAYER 1':'COMPUTER'}</p>
+  overlay.innerHTML=`<p class="big" id="selPage" style="color:${you?'#5cc8ff':'#ff5a4a'}">${local2p?(you?'PLAYER 1 · BLUE':'PLAYER 2 · RED'):you?'CHOOSE YOUR FIGHTER':'CHOOSE OPPONENT'}</p>
+    <p class="tag" style="margin:2px 0 4px">${local2p?'2 PLAYERS · '+(you?'CONTROLLER 1 OR KEYBOARD':'CONTROLLER 2'):DIFF[sel.lvl].label.toUpperCase()+' · '+(you?'PLAYER 1':'COMPUTER')}</p>
+    ${local2p&&padCount<2?`<p class="how" style="margin:0 0 4px;color:#ffd25a">${padCount?'Only 1 controller found. Pair a second one by Bluetooth and press any button on it.':'No controllers found. Pair two by Bluetooth and press any button on each. (Player 1 can also use the keyboard.)'}</p>`:''}
     <div class="selgrid">${tiles}</div>
     ${F?`<div class="fcard"><h3>${F.name}</h3><p class="ht">Height · ${F.height}</p>${stats}${fin}</div>`:''}
     <button class="pick grey" data-selback="1">Back</button>`;
@@ -1286,15 +1320,15 @@ function showVS(){
       <p class="vsx">VS</p>
       <div class="vsr"><canvas class="fig" data-i="${b}" data-w="170" data-h="210" data-f="-1" aria-hidden="true"></canvas><p class="vsn" style="color:#ff5a4a">${nm(b)}</p></div>
     </div>
-    <p class="tag">${DIFF[k].label.toUpperCase()} · FIRST TO ${WIN_AT}</p>`;
+    <p class="tag">${local2p?'2 PLAYERS':DIFF[k].label.toUpperCase()} · FIRST TO ${WIN_AT}</p>`;
   overlay.classList.remove('hide');drawPortraits();
   setTimeout(()=>sfx('hit'),300);
   clearTimeout(vsTimer);vsTimer=setTimeout(vsGo,2300);
 }
-function vsGo(){if(!document.getElementById('vsPage'))return;clearTimeout(vsTimer);vsTimer=null;newGame(sel.lvl)}
+function vsGo(){if(!onPage('vsPage'))return;clearTimeout(vsTimer);vsTimer=null;newGame(sel.lvl)}
 addEventListener('keydown',e=>{
-  if(document.getElementById('vsPage')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();vsGo();return}
-  if(!document.getElementById('selPage'))return;
+  if(onPage('vsPage')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();vsGo();return}
+  if(!onPage('selPage'))return;
   if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();selMove(-1)}
   else if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();selMove(1)}
   else if(e.key==='Enter'||e.key===' '){if(document.activeElement&&document.activeElement.tagName==='BUTTON')return;e.preventDefault();selPick(sel.cur)}
@@ -1375,6 +1409,11 @@ function showRules(){
       <li><b>Tired</b> (yellow): moves come out slower and take longer to recover from.</li>
       <li><b>Exhausted</b> (red): even slower, you walk slower and your kicks lose height.</li>
     </ul>
+    <h2 class="sec">2 players on one screen</h2>
+    <ul class="rules">
+      <li>Pair two controllers (by Bluetooth or cable) and press any button on each, then pick <b>2 Players (same screen)</b>.</li>
+      <li>Controller 1 (or the keyboard) is Blue, controller 2 is Red. Both use the buttons set in Settings.</li>
+    </ul>
     <h2 class="sec">Controls</h2>
     <ul class="rules">${keysList}</ul>
     ${isTouch?'':'<p class="how">Controller: left stick moves. '+PADACT.map(([k,l])=>comboName(PADMAP[k])+' '+l.replace(/ \(.*\)/,'').toLowerCase()).join(', ')+'. Change them in Settings.</p>'}
@@ -1396,6 +1435,7 @@ overlay.addEventListener('click',e=>{
   const ds=b.dataset;
   if(ds.menu){if(mroom)leaveOnline();else showMenu()}
   else if(ds.cpu)showLevels();
+  else if(ds.two)showSelect(diffKey,true);
   else if(ds.settings){padWait=null;showSettings()}
   else if(ds.padmap)showPadMap();
   else if(ds.assign){padWait=padWait===ds.assign?null:ds.assign;padRec=[];showPadMap()}
@@ -1441,7 +1481,10 @@ function update(){
     P1.pressing=pressHeld();
     handleButtons(P1);
     moveFighter(P1,readMove());
-    if(mode!=='host')moveFighter(CPU,aiThink());
+    if(local2p){ // 2 players on one screen: the second controller plays Red
+      CPU.pressing=pad2.press;buf=buf2;try{handleButtons(CPU)}finally{buf=BUF0}
+      moveFighter(CPU,Math.max(-1,Math.min(1,pad2.x)));
+    }else if(mode!=='host')moveFighter(CPU,aiThink());
   }
   advance(P1);advance(CPU);
   if(state==='fight')for(const f of[P1,CPU])f.lowR=Math.min(headLowNow(f),(f.lowR==null?1:f.lowR)+0.0035);
@@ -1476,7 +1519,7 @@ function update(){
     stTimer--;
     if(stTimer<=0){if(pendingEnd)endGame();else resetPositions(45)}
   }
-  if(buf.punch>0)buf.punch--;if(buf.kick>0)buf.kick--;if(buf.def>0)buf.def--;if(buf.fake>0)buf.fake--;if(buf.blitz>0)buf.blitz--;if(buf.head>0)buf.head--;if(buf.step>0)buf.step--;if(buf.lbf>0)buf.lbf--;if(buf.hbf>0)buf.hbf--;if(buf.back>0)buf.back--;if(buf.dbf>0)buf.dbf--;if(buf.fakeP>0)buf.fakeP--;if(buf.fakeK>0)buf.fakeK--;if(buf.fin>0)buf.fin--;
+  tickBuf(buf);tickBuf(buf2);
 }
 function updateFx(){
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx;p.y+=p.vy;p.vy+=0.2;p.vx*=0.95;if(--p.life<=0)parts.splice(i,1)}
