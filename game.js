@@ -289,10 +289,10 @@ const MOVES={
   // It reaches any head, whatever her flexibility. Landing together with any kick except the defensive side kick,
   // it wins (counter); the defensive side kick leans away from it and beats it.
   hook:{name:'SPINNING HOOK KICK',startup:14,active:6,recovery:20,reach:148,pts:5,lunge:2.2,hy:120,fin:1},
-  // FINISHER (Prodromos): spinning back kick to the body. He turns his back and drives the rear heel straight into the
-  // stomach. Body height, so ducking doesn't help; step in jumps over it like a side kick to the body.
+  // FINISHER (Prodromos): jump spinning back kick to the body. Like Konstantinos's, he jumps and spins in the air, but the
+  // heel drives into the stomach. Body height, so ducking doesn't help; in the air, a sweep can't catch him.
   // Clean (landed at full extension, the opponent not backing away from it): K.O., he crumbles and curls up on the mat.
-  sbk:{name:'SPINNING BACK KICK TO BODY',startup:12,active:6,recovery:20,reach:142,pts:5,lunge:2.4,hy:78,fin:1}
+  sbk:{name:'JUMP SPINNING BACK KICK TO BODY',startup:15,active:6,recovery:22,reach:146,pts:5,lunge:2.6,hy:78,fin:1}
 };
 // the reverse punch is always the quicker of the two, the blitz always reaches further (both parts of it)
 if(MOVES.blitz.reach<=MOVES.punch.reach)MOVES.blitz.reach=MOVES.punch.reach+12;
@@ -348,21 +348,22 @@ const HOOK_POSE={
     fk:[16,-32],ff:[10,0],ffa:0,ffl:12,bk:[-40,-102],bf:[-86,-124],bfa:2.0,bfl:10,
     le:[36,-100],lf:[46,-114],re:[18,-92],rf:[28,-108]}
 };
-// spinning back kick to the body. wind faces the opponent; spin and hit are drawn turned round (back to him),
-// so there the kicking BACK leg (bk/bf) reaches to the LEFT (negative x), toward the opponent
+// jump spinning back kick to the body. wind faces the opponent; spin (in the air) and hit are drawn turned round
+// (back to him), so there the kicking BACK leg (bk/bf) reaches to the LEFT (negative x), toward the opponent.
+// He is off the mat for spin and hit, so the heel at about -60 here lands at stomach height
 const SBK_POSE={
-  // sinks, rear shoulder turns away, looks back over it
-  wind:{hip:[-4,-52],hw:5,sh:[-14,-94],sw:11,hd:[-8,-112],
-    fk:[30,-26],ff:[44,0],ffa:0,ffl:12,bk:[-30,-26],bf:[-42,0],bfa:0,bfl:7,
+  // sinks to jump, rear shoulder turns away, looks back over it
+  wind:{hip:[-4,-50],hw:5,sh:[-14,-92],sw:11,hd:[-8,-110],
+    fk:[30,-24],ff:[44,0],ffa:0,ffl:12,bk:[-30,-24],bf:[-42,0],bfa:0,bfl:7,
     le:[6,-90],lf:[18,-104],re:[-24,-86],rf:[-12,-104]},
-  // turned round on the support leg, kicking knee chambered tight
-  spin:{hip:[2,-58],hw:5,sh:[16,-98],sw:11,hd:[24,-114],
-    fk:[18,-30],ff:[12,0],ffa:0,ffl:12,bk:[-14,-62],bf:[-32,-42],bfa:0.6,bfl:9,
-    le:[26,-96],lf:[36,-110],re:[8,-90],rf:[18,-106]},
-  // the back kick: body leans away, the heel drives straight back at stomach height
-  hit:{hip:[6,-62],hw:4,sh:[34,-90],sw:11,hd:[46,-98],
-    fk:[18,-32],ff:[10,0],ffa:0,ffl:12,bk:[-40,-70],bf:[-92,-74],bfa:1.57,bfl:11,
-    le:[30,-94],lf:[40,-108],re:[14,-90],rf:[24,-104]}
+  // in the air mid-spin, knees tucked, hands up
+  spin:{hip:[0,-80],hw:5,sh:[4,-118],sw:11,hd:[8,-134],
+    fk:[18,-60],ff:[8,-38],ffa:0.4,ffl:11,bk:[-14,-58],bf:[-24,-36],bfa:0.4,bfl:9,
+    le:[16,-108],lf:[22,-122],re:[-10,-104],rf:[0,-120]},
+  // the kick: body leans away, the heel drives straight back into the stomach, the other leg tucked under
+  hit:{hip:[6,-78],hw:4,sh:[34,-94],sw:11,hd:[44,-102],
+    fk:[22,-52],ff:[10,-32],ffa:0.6,ffl:11,bk:[-40,-58],bf:[-90,-48],bfa:1.75,bfl:11,
+    le:[20,-102],lf:[28,-116],re:[10,-94],rf:[20,-110]}
 };
 const POSE={
   // wide, low side-on stance
@@ -644,8 +645,8 @@ function inHit(a,d){
     if(dx>0&&dx<=reach&&!a.evaded){a.evaded=true;lastEvadeF=frame;addPop('MISSED!',d.x,GROUND-175,'#c9a6ff',30)}
     return false;
   }
-  // in the air (step in, jump back, jump spinning back kick): the sweep finds nothing to hook
-  if(a.mk==='sweep'&&d.state==='attack'&&((d.mk==='step'&&d.t>=2&&d.t<17)||((d.mk==='back'||d.mk==='dbf')&&d.t>=1)||(d.mk==='fin'&&d.t>=4&&d.t<d.move.startup+d.move.active+8))){
+  // in the air (step in, jump back, the jump spinning back kicks): the sweep finds nothing to hook
+  if(a.mk==='sweep'&&d.state==='attack'&&((d.mk==='step'&&d.t>=2&&d.t<17)||((d.mk==='back'||d.mk==='dbf')&&d.t>=1)||((d.mk==='fin'||d.mk==='sbk')&&d.t>=4&&d.t<d.move.startup+d.move.active+8))){
     if(dx>0&&dx<=reach&&!a.evaded){a.evaded=true;lastEvadeF=frame;addPop('JUMPED!',d.x,GROUND-175,'#c9a6ff',30)}
     return false;
   }
@@ -1356,7 +1357,7 @@ function showRules(){
       <li><b>K.O.</b> wins the match on the spot. Konstantinos: land it in its first moment on an opponent who's close and coming forward. Elena, Miltiadis and Prodromos: see below.</li>
       <li>Konstantinos: <b>jump spinning back kick</b> to the head. The body backfist still ducks under it. On a K.O. he finishes with a kick to the head of the kneeling opponent.</li>
       <li>Elena: <b>spinning hook kick</b> to the head. It reaches any head, however tall the opponent. Landing together with any kick except the defensive side kick, it wins; the defensive side kick leans away and beats it. K.O.: caught mid-kick, or in its first moment as he comes forward. On a K.O. she finishes with a kick to the head of the kneeling opponent.</li>
-      <li>Prodromos: <b>spinning back kick</b> to the body. Ducking doesn't help; step in jumps over it, and Elena's hook beats it. K.O.: it lands clean, at full extension, on an opponent who isn't backing away. He crumbles and curls up on the mat, and Prodromos walks over and steps on him.</li>
+      <li>Prodromos: <b>jump spinning back kick</b> to the body. Ducking doesn't help, and in the air a sweep can't catch him; step in jumps over it, and Elena's hook beats it. K.O.: it lands clean, at full extension, on an opponent who isn't backing away. He crumbles and curls up on the mat, and Prodromos walks over and steps on him.</li>
       <li>Miltiadis: <b>spinning sweep</b> with the back leg. The opponent goes down. Ducking doesn't help; jumping (step in, jump back) does. It beats a kick (takes the standing leg), a reverse punch and a blitz. K.O.: his standing leg while he kicks always is; both legs usually is. At the very edge of its range it only catches the front leg: still 5 points and he goes down, but never a K.O. On a K.O. he jumps on the fallen opponent and punches.</li>
     </ul>
     <h2 class="sec">Fighter stats (1-99)</h2>
@@ -1664,9 +1665,9 @@ function getPose(f){
     }
     if(f.mk==='sbk'){
       const P=sbkPoses(f);
-      if(t<3)return mix(ST,P.wind,ease(t/3));
-      if(t<s-3)return mix(P.wind,P.spin,ease((t-3)/Math.max(1,s-6)));
-      if(t<s)return mix(P.spin,P.hit,ease((t-s+3)/3));
+      if(t<4)return mix(ST,P.wind,ease(t/4));
+      if(t<s-4)return mix(P.wind,P.spin,ease((t-4)/Math.max(1,s-8)));
+      if(t<s)return mix(P.spin,P.hit,ease((t-s+4)/4));
       if(t<s+a)return P.hit;
       return mix(P.hit,ST,ease((t-s-a)/Math.min(r,14)));
     }
@@ -1946,7 +1947,7 @@ function sweepPoses(f){ // the fighter's own sweep poses (from the pose editor) 
 // the jump spinning back kick and the spinning sweep turn him all the way round: 0 = facing the opponent, PI = back to him
 function spinOf(f){
   if(f.state!=='attack'||(f.mk!=='fin'&&f.mk!=='sweep'&&f.mk!=='hook'&&f.mk!=='sbk')||!f.move)return 0;
-  const t=f.t,s=f.move.startup,a=f.move.active,t0=f.mk==='sweep'||f.mk==='sbk'?3:4;
+  const t=f.t,s=f.move.startup,a=f.move.active,t0=f.mk==='sweep'?3:4;
   if(t<t0)return 0;
   if(t<s)return Math.PI*(t-t0)/(s-t0);
   if(t<s+a)return Math.PI;
@@ -1964,7 +1965,7 @@ function drawFighter(f){
   const gear=g&&g.look&&g.look.pants?g.look.pants:main,gearDark=g&&g.look&&g.look.pants?shadeC(g.look.pants,-0.35):dark;
   // small hop while the blitz glides, so he's clearly off the mat
   const pressing=f.state==='press'||(f.state==='attack'&&f.move&&f.move.press);
-  const hop=f.state==='attack'&&f.mk==='blitz'&&f.t>=6&&f.t<20?Math.sin((f.t-6)/14*Math.PI)*7:f.state==='attack'&&f.mk==='step'&&f.t>=2&&f.t<17?Math.sin((f.t-2)/15*Math.PI)*16:f.state==='attack'&&(f.mk==='back'||f.mk==='dbf')&&f.t>=1&&f.t<16?Math.sin((f.t-1)/15*Math.PI)*14:f.state==='attack'&&f.mk==='fin'&&f.move&&f.t>=4&&f.t<f.move.startup+f.move.active+8?Math.sin((f.t-4)/(f.move.startup+f.move.active+4)*Math.PI)*24:pressing?Math.abs(Math.sin((f.pt||0)*0.3))*4:0;
+  const hop=f.state==='attack'&&f.mk==='blitz'&&f.t>=6&&f.t<20?Math.sin((f.t-6)/14*Math.PI)*7:f.state==='attack'&&f.mk==='step'&&f.t>=2&&f.t<17?Math.sin((f.t-2)/15*Math.PI)*16:f.state==='attack'&&(f.mk==='back'||f.mk==='dbf')&&f.t>=1&&f.t<16?Math.sin((f.t-1)/15*Math.PI)*14:f.state==='attack'&&(f.mk==='fin'||f.mk==='sbk')&&f.move&&f.t>=4&&f.t<f.move.startup+f.move.active+8?Math.sin((f.t-4)/(f.move.startup+f.move.active+4)*Math.PI)*24:pressing?Math.abs(Math.sin((f.pt||0)*0.3))*4:0;
   let hop2=hop;
   if(ko!=null&&state==='break'&&koType()==='sweep'&&f===(ko===0?P1:CPU)){const t=koT();if(t>=24&&t<44)hop2=Math.sin((t-24)/20*Math.PI)*40} // jumping on him
   ctx.save();ctx.translate(f.x,GROUND);
