@@ -1019,8 +1019,9 @@ function newGame(k){
 function award(a,d){
   const m=a.move,i=a===P1?0:1;
   score[i]+=m.pts;a.hasHit=true;d.flash=18;lastLoser=d;spendSta(d,8);
-  // streaks: the scorer adds his points (a finisher starts it again), the other fighter's streak and finisher are gone
-  streak[1-i]=0;finReady[1-i]=false;
+  // streaks: the scorer adds his points (a finisher starts it again), the other fighter's streak resets.
+  // an unlocked finisher stays until its owner uses it
+  streak[1-i]=0;
   if(!m.fin){streak[i]+=m.pts;if(streak[i]>=3&&hasFin(a)&&!finReady[i]){finReady[i]=true;addPop('FINISHER READY',a.x,GROUND-200,'#ffd25a',26)}}
   // K.O.: jump spinning back kick: opponent close and coming forward, landed in its first 2 frames.
   // spinning sweep: his standing leg while he kicks = K.O.; both legs = most likely K.O. (8 in 10);
@@ -1116,7 +1117,7 @@ function pushOut(f){
 function stepOut(f){
   if(wasPushed(f))return pushOut(f);
   const i=f===P1?0:1;
-  score[i]-=1;lastLoser=null;streak[i]=0;finReady[i]=false;hitstop=4;sfx('bell');
+  score[i]-=1;lastLoser=null;streak[i]=0;hitstop=4;sfx('bell');
   addPop('-1',f.x,GROUND-150,'#ff6b5a',40);
   msg=(f===P1?'BLUE':'RED')+' STEPS OUT';sub='OUT OF THE MAT  −1';subAt=999;msgCol=f===P1?'#5cc8ff':'#ff5a4a';
   state='break';stTimer=85;
@@ -1387,7 +1388,7 @@ function showRules(){
     <h2 class="sec">Finishers</h2>
     <ul class="rules">
       <li>Some fighters have a finisher. Score <b>3 points in a row</b> without the opponent scoring to unlock it (the pips under your stamina bar).</li>
-      <li>It's worth <b>5 points</b>, and you get one use. If the opponent scores, or you step out, it's gone.</li>
+      <li>It's worth <b>5 points</b>, and you get one use. Once unlocked it stays ready until you use it, even if the opponent scores.</li>
       <li><b>K.O.</b> wins the match on the spot. Konstantinos: land it in its first moment on an opponent who's close and coming forward. Elena, Miltiadis and Prodromos: see below.</li>
       <li>Konstantinos: <b>jump spinning back kick</b> to the head. The body backfist still ducks under it. On a K.O. he finishes with a kick to the head of the kneeling opponent.</li>
       <li>Elena: <b>spinning hook kick</b> to the head. It reaches any head, however tall the opponent. Landing together with any kick except the defensive side kick, it wins; the defensive side kick leans away and beats it. K.O.: caught mid-kick, or in its first moment as he comes forward. On a K.O. she finishes with a kick to the head of the kneeling opponent.</li>
