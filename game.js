@@ -481,6 +481,23 @@ const POSE={
   stompDown:{hip:[2,-56],hw:5,sh:[0,-102],sw:12,hd:[6,-120],
     fk:[26,-46],ff:[40,-24],ffa:0,ffl:12,bk:[-20,-28],bf:[-30,0],bfa:0,bfl:7,
     le:[24,-90],lf:[36,-104],re:[-10,-86],rf:[2,-106]},
+  // after a win on points: standing at attention, side-on, feet together, arms straight down by the sides, fists closed
+  attn:{hip:[0,-62],hw:5,sh:[1,-106],sw:9,hd:[3,-124],
+    fk:[3,-31],ff:[5,0],ffa:0,ffl:12,bk:[-3,-31],bf:[-5,0],bfa:0,bfl:9,
+    le:[10,-84],lf:[10,-60],re:[-7,-84],rf:[-7,-60]},
+  // the bow (rei) to the opponent: bends forward from the hips, back straight, head down, arms hang straight, fists closed
+  rei:{hip:[-4,-62],hw:5,sh:[21,-98],sw:9,hd:[32,-110],
+    fk:[3,-31],ff:[5,0],ffa:0,ffl:12,bk:[-3,-31],bf:[-5,0],bfa:0,bfl:9,
+    le:[29,-74],lf:[29,-53],re:[14,-84],rf:[14,-63]},
+  // after a K.O.: the winner turns to face the camera, standing tall, feet apart, arms straight down,
+  // fists closed at the sides (local +x is his left side on screen)
+  front:{hip:[0,-62],hw:8,sh:[0,-106],sw:15,hd:[0,-124],
+    fk:[9,-31],ff:[10,0],ffa:0,ffl:4,bk:[-9,-31],bf:[-10,0],bfa:3.14,bfl:4,
+    le:[20,-85],lf:[21,-64],re:[-20,-85],rf:[-21,-64]},
+  // ...and bows to the camera: the upper body leans toward us, so it looks shorter and the head drops in front of the chest
+  frontBow:{hip:[0,-60],hw:8,sh:[0,-84],sw:15,hd:[0,-84],
+    fk:[9,-30],ff:[10,0],ffa:0,ffl:4,bk:[-9,-30],bf:[-10,0],bfa:3.14,bfl:4,
+    le:[19,-68],lf:[19,-50],re:[-19,-68],rf:[-19,-50]},
   // knocked out: dropped to one knee, hands down
   ko:{hip:[-10,-30],hw:6,sh:[-4,-68],sw:12,hd:[6,-80],
     fk:[26,-22],ff:[40,0],ffa:0,ffl:12,bk:[-26,-6],bf:[-50,0],bfa:0,bfl:7,
@@ -788,7 +805,7 @@ const canFin=f=>hasFin(f)&&finReady[f===P1?0:1];
 // moves that carry the opponent forward into you
 const FWD={punch:1,blitz:1,kick:1,head:1,step:1,lbf:1,hbf:1,pkick:1,phead:1,fakeP:1};
 // K.O. finale, frame by frame after the knockout (koT counts up while stTimer counts down, so it stays in sync online)
-const KO_T=220,koT=()=>state==='end'?KO_T:KO_T-stTimer;
+const KO_T=220,koT=()=>state==='end'||state==='bow'?KO_T:KO_T-stTimer;
 const koType=()=>{if(ko==null)return null;const w=ko===0?P1:CPU,g=w&&fighterRec(w);return g&&g.finisher==='sweep'?'sweep':g&&g.finisher==='sbk'?'stomp':'jsbk'};
 const KO_HIT={jsbk:62,sweep:58,stomp:64}; // the frame the follow-up lands
 // the sweep wins an exchange against a kick (standing leg), a reverse punch or a blitz (stepping in)
@@ -922,12 +939,12 @@ function applySnap(sn){
   if(!sn||typeof sn!=='object'||!Array.isArray(sn.f)||!Array.isArray(sn.sc))return;
   if(!P1){P1=makeFighter(START_L,'blue');CPU=makeFighter(START_R,'red')}
   const prev=state;
-  if(['ready','fight','break','end'].includes(sn.s))state=sn.s;
+  if(['ready','fight','break','bow','end'].includes(sn.s))state=sn.s;
   stTimer=num(sn.st,0);timer=num(sn.tm,0);golden=!!sn.gd;score=[num(sn.sc[0],0),num(sn.sc[1],0)];
   const newRound=sn.rd!==seenRound;seenRound=sn.rd;
   [P1,CPU].forEach((f,i)=>{
     const a=sn.f[i];if(!Array.isArray(a))return;
-    if(f===CPU&&!newRound&&!(sn.ko===0||sn.ko===1)){f.flash=num(a[5],0);return} // my own fighter: keep my local version (not in a K.O. finale)
+    if(f===CPU&&!newRound&&!(sn.ko===0||sn.ko===1)&&sn.s!=='bow'){f.flash=num(a[5],0);return} // my own fighter: keep my local version (not in a K.O. finale)
     const wasAtk=f.state==='attack',pmk=f.mk,pt=f.t;
     f.x=num(a[0],f.x);f.facing=a[1]<0?-1:1;
     f.mk=MOVES[a[3]]?a[3]:'';f.state=a[2]===2?'press':a[2]&&f.mk?'attack':'idle';f.move=f.state==='attack'?mvFrom(f.mk,a[7]):null;
@@ -971,7 +988,7 @@ function guestUpdate(){
     moveFighter(CPU,readMove());
   }else if(state==='break'&&ko==null)moveFighter(CPU,0);
   if(state==='break')regenSta(CPU,2.5);else if(state==='fight'&&CPU.state==='idle')regenSta(CPU,1);
-  advance(CPU);if(ko==null)separate();
+  advance(CPU);if(ko==null&&state!=='bow')separate();
   if(CPU.state==='idle')CPU.facing=P1.x>CPU.x?1:-1;
   if(buf.punch>0)buf.punch--;if(buf.kick>0)buf.kick--;if(buf.def>0)buf.def--;if(buf.fake>0)buf.fake--;if(buf.blitz>0)buf.blitz--;if(buf.head>0)buf.head--;if(buf.step>0)buf.step--;if(buf.lbf>0)buf.lbf--;if(buf.hbf>0)buf.hbf--;if(buf.back>0)buf.back--;if(buf.dbf>0)buf.dbf--;if(buf.fakeP>0)buf.fakeP--;if(buf.fakeK>0)buf.fakeK--;if(buf.fin>0)buf.fin--;
   mroom.presence({me:[Math.round(CPU.x*10)/10,CPU.state==='attack'?1:CPU.state==='press'?2:0,CPU.mk||'',CPU.t,CPU.ac,CPU.facing,round_g(),Math.round(CPU.walk*100)/100,CPU.pushT!=null&&frame-CPU.pushT<15?1:0,SET.fighter,Math.round(CPU.sta*10)/10,Math.round(CPU.staMax*10)/10,mvT(CPU)]}).catch(()=>{});
@@ -1122,6 +1139,49 @@ function stepOut(f){
   msg=(f===P1?'BLUE':'RED')+' STEPS OUT';sub='OUT OF THE MAT  −1';subAt=999;msgCol=f===P1?'#5cc8ff':'#ff5a4a';
   state='break';stTimer=85;
   if(golden)pendingEnd=true;
+}
+/* ---------- after the match: the bow (rei), fists closed ----------
+   won on points: the loser walks over to the winner and bows to him; the winner stands at attention.
+   won by K.O.: the loser stays down, and the winner turns to the camera and bows */
+const bowLen=()=>ko!=null?125:165;
+const bowWinner=()=>ko!=null?ko:score[0]>score[1]?0:1;
+function startBow(){
+  state='bow';stTimer=bowLen();pendingEnd=false;
+  for(const f of[P1,CPU]){f.state='idle';f.move=null;f.stunT=0}
+}
+function bowStep(){ // host / this screen: moves the fighters
+  const w=bowWinner()===0?P1:CPU,L=w===P1?CPU:P1,t=bowLen()-stTimer;
+  for(const f of[P1,CPU]){f.state='idle';f.move=null}
+  const s=Math.sign(w.x-L.x)||1;
+  if(ko==null){ // the loser walks over to the winner
+    if(t>=15&&t<78){const tx=Math.max(XMIN+20,Math.min(XMAX-20,w.x-s*150)),d=tx-L.x;if(Math.abs(d)>1.5){L.x+=Math.sign(d)*Math.min(2.6,Math.abs(d));L.walk+=0.3}}
+    L.facing=s;w.facing=-s;
+  }else if(t>=4&&t<20&&Math.abs(w.x-L.x)<80){ // K.O.: the winner steps off the fallen opponent
+    w.x=Math.max(XMIN+20,Math.min(XMAX-20,w.x+s*3));
+  }
+  if(--stTimer<=0)endGame();
+}
+function bowPose(f){
+  const t=bowLen()-stTimer,w=bowWinner()===0?P1:CPU,isL=f!==w,ST=stanceOf(f);
+  if(ko!=null){
+    const ty=koType();
+    if(isL)return ty==='stomp'?POSE.curl:POSE.down; // knocked out: stays down
+    const from=ty==='sweep'?POSE.mount:ty==='stomp'?POSE.stompDown:ST;
+    if(t<20)return mix(from,ST,ease(t/20));
+    if(t<30)return mix(ST,POSE.front,ease((t-20)/10)); // turns to the camera
+    if(t<34)return POSE.front;
+    if(t<48)return mix(POSE.front,POSE.frontBow,ease((t-34)/14));
+    if(t<74)return POSE.frontBow;
+    if(t<88)return mix(POSE.frontBow,POSE.front,ease((t-74)/14));
+    return POSE.front;
+  }
+  if(t<80){const p=mix(ST,ST,0);if(isL&&t>=15){const k=Math.sin(f.walk)*5;p.ff[0]+=k;p.fk[0]+=k*0.6;p.bf[0]+=k*0.6;p.bk[0]+=k*0.4}return p}
+  if(t<90)return mix(ST,POSE.attn,ease((t-80)/10)); // both: feet together, fists closed at the sides
+  if(!isL)return POSE.attn; // the winner stands and receives the bow
+  if(t<106)return mix(POSE.attn,POSE.rei,ease((t-92)/14));
+  if(t<132)return POSE.rei;
+  if(t<146)return mix(POSE.rei,POSE.attn,ease((t-132)/14));
+  return POSE.attn;
 }
 function endGame(){
   state='end';
@@ -1464,6 +1524,7 @@ function update(){
   if(state==='menu'||state==='end'||state==='lobby')return;
   if(hitstop>0){hitstop--;return}
   frame++;
+  if(state==='bow'){bowStep();return}
   for(const f of[P1,CPU]){if(state==='break')regenSta(f,2.5);else if(f.state==='idle')regenSta(f,1)}
   if(state==='ready'){
     stTimer--;
@@ -1475,7 +1536,7 @@ function update(){
       if(timer<=0){
         timer=0;
         if(score[0]===score[1]){golden=true;addPop('GOLDEN POINT!',W/2,200,'#ffd25a',34)}
-        else{endGame();return}
+        else{startBow();return}
       }
     }
     for(const f of[P1,CPU])if(f.stunT>0)f.stunT--;
@@ -1518,7 +1579,7 @@ function update(){
     if(ko!=null&&lastLoser)koFinale();
     else{moveFighter(P1,0);if(mode!=='host')moveFighter(CPU,0);separate()}
     stTimer--;
-    if(stTimer<=0){if(pendingEnd)endGame();else resetPositions(45)}
+    if(stTimer<=0){if(pendingEnd)startBow();else resetPositions(45)}
   }
   tickBuf(buf);tickBuf(buf2);
 }
@@ -1635,6 +1696,7 @@ function drawArena(){
 }
 
 function getPose(f){
+  if(state==='bow')return bowPose(f);
   const ST=stanceOf(f);
   if(ko!=null&&lastLoser&&(state==='break'||state==='end')){const kp=koPose(f);if(kp)return kp}
   if(swept&&f===lastLoser&&(state==='break'||state==='end')){ // swept for 5 points: falls flat, gets back up before the reset
@@ -2033,7 +2095,7 @@ function drawStars(hd){
 }
 // Konstantinos's K.O.: the kick sends the opponent's headgear flying (worked out from the K.O. clock, so both screens agree)
 function drawFlyingHeadgear(){
-  if(ko==null||koType()!=='jsbk'||!lastLoser||(state!=='break'&&state!=='end'))return;
+  if(ko==null||koType()!=='jsbk'||!lastLoser||(state!=='break'&&state!=='end'&&state!=='bow'))return;
   const t=(state==='end'?KO_T:koT())-KO_HIT.jsbk;if(t<0)return;
   const L=lastLoser,g=fighterRec(L),col=g&&g.look&&g.look.pants?g.look.pants:(L.team==='blue'?'#1e74e8':'#dc322b');
   const dir=-L.facing,x0=L.x-dir*8,y0=GROUND-100,tt=Math.min(t,40);
@@ -2127,6 +2189,7 @@ function render(){
   if(!P1)return;
   drawHUD();
   if(state==='ready')bigText(stTimer>28?'READY...':'FIGHT!',150,stTimer>28?40:56,stTimer>28?'#fff':'#ffd25a');
+  if(state==='bow'){const b=bowWinner();bigText((b===0?'BLUE':'RED')+' WINS!',130,40,b===0?'#5cc8ff':'#ff5a4a')}
   if(state==='break'){bigText('STOP!',120,30,'#fff');bigText(msg,158,40,msgCol);if(stTimer<=subAt)bigText(sub,194,20,'#ffd25a')}
 }
 
